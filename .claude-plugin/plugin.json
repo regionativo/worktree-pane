@@ -1,0 +1,6 @@
+{
+  "name": "worktree-pane",
+  "version": "0.1.0",
+  "description": "A pane that follows a repository's worktrees, branches and merges as you work",
+  "types": "./types/index.d.ts"
+}

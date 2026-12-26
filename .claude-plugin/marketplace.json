@@ -1,0 +1,5 @@
+{
+  "name": "worktree-pane",
+  "owner": { "name": "regionativo" },
+  "plugins": [{ "name": "worktree-pane", "source": "./" }]
+}
