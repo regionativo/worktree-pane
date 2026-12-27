@@ -25,7 +25,9 @@ It reads again after Claude's commands and at the start and end of a turn. It ne
 
 From a local checkout, give its folder in place of `regionativo/worktree-pane`; edits then load with `/reload-plugins`.
 
-Needs git 2.41 or newer. It runs git on your machine without changing your branches or files, and sends nothing anywhere.
+Needs git 2.41 or newer and a version of Claude Code that supports plugin code modules (tested with 2.1.358). It is tested on macOS and uses `sh` and `date`, so it should also run on Linux; native Windows is untested.
+
+It runs git on your machine without changing your branches or files, and sends nothing anywhere.
 
 ## Develop
 
@@ -33,3 +35,7 @@ Needs git 2.41 or newer. It runs git on your machine without changing your branc
     claude plugin test .
 
 `hooks/git.ts` parses git's output, `hooks/register.tsx` runs git and draws the pane, and `types/index.d.ts` declares the stored state.
+
+## License
+
+[MIT](LICENSE)

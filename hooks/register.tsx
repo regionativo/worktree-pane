@@ -231,7 +231,7 @@ export const register: Register = on => {
       }
       if (folder !== null && (await repoAt($, folder))) await update($, touched, () => folder ?? '')
       // With the pane closed only something that can add a worktree is worth a read.
-      const mayMatter = MOVES.has(e.tool) || (isShell && /\b(git|gh|claude|hq)\b/.test(input.command ?? ''))
+      const mayMatter = MOVES.has(e.tool) || (isShell && /\b(git|gh|claude)\b/.test(input.command ?? ''))
       if (mayMatter || (await isOpen($))) await refresh($)
     })().catch(error => $.ui.log(`after a tool call: ${String(error)}`, { to: 'debug' }))
     return ran
