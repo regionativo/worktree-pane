@@ -1,5 +1,6 @@
 {
   "name": "worktree-pane",
+  "description": "A pane beside the chat for git worktrees, branches and merges",
   "owner": { "name": "regionativo" },
   "plugins": [{ "name": "worktree-pane", "source": "./" }]
 }
