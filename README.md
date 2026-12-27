@@ -2,6 +2,8 @@
 
 A pane beside the Claude Code chat that follows a repository's worktrees and branches while you work: what is checked out where, what is merged, and what just happened, in plain words.
 
+![The pane docked beside a Claude Code chat, listing three worktrees, two other branches, a commit graph and recent events](docs/pane.png)
+
 ## Use
 
 | Command | What it does |
@@ -18,6 +20,12 @@ It opens by itself when a worktree is added and the terminal is wide enough. Onc
 - **Just happened**: read from git's reflog, so work done in another terminal shows too.
 
 It reads again after Claude's commands and at the start and end of a turn. It never polls: press `r` in the pane, or click refresh, after using git elsewhere.
+
+Later, one branch has been merged and its worktree removed, while another has a conflict to resolve:
+
+<img src="docs/after-merge.png" width="480" alt="The pane after a merge: main has 3 commits to push, checkout-redesign has 1 file in conflict, and the removed worktree and branch are listed under Just happened">
+
+The screens are mockups: the pane's own output for a made-up repository, drawn in an example window.
 
 ## Install
 
