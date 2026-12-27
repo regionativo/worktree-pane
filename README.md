@@ -23,7 +23,7 @@ It reads again after Claude's commands and at the start and end of a turn. It ne
 
 Later, one branch has been merged and its worktree removed, while another has a conflict to resolve:
 
-<img src="docs/after-merge.png" width="480" alt="The pane after a merge: main has 3 commits to push, checkout-redesign has 1 file in conflict, and the removed worktree and branch are listed under Just happened">
+![The pane after a merge: main has 3 commits to push, checkout-redesign has 1 file in conflict, and the removed worktree and branch are listed under Just happened](docs/after-merge.png)
 
 The screens are mockups: the pane's own output for a made-up repository, drawn in an example window.
 
@@ -35,7 +35,12 @@ From a local checkout, give its folder in place of `regionativo/worktree-pane`; 
 
 Needs git 2.41 or newer and a version of Claude Code that supports plugin code modules (tested with 2.1.358). It is tested on macOS and uses `sh` and `date`, so it should also run on Linux; native Windows is untested.
 
-It runs git on your machine without changing your branches or files, and sends nothing anywhere.
+### What it runs
+
+- `git`, to read the repository. It never changes your branches or files. Checking for squash merges can leave a few unused objects in the `.git` folder, which git cleans up by itself.
+- `date`, for the time, and `sh`, to look up your home folder.
+
+After Claude runs a shell command or edits a file, the pane looks at the command or the file's path to find the repository being worked in. It doesn't change or approve what Claude does, and it sends nothing anywhere.
 
 ## Develop
 

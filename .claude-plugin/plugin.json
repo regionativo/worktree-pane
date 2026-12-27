@@ -2,5 +2,8 @@
   "name": "worktree-pane",
   "version": "0.1.0",
   "description": "A pane that follows a repository's worktrees, branches and merges as you work",
+  "author": { "name": "regionativo", "url": "https://github.com/regionativo" },
+  "repository": "https://github.com/regionativo/worktree-pane",
+  "license": "MIT",
   "types": "./types/index.d.ts"
 }
