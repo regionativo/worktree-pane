@@ -1,5 +1,5 @@
 // Reads git's output. Nothing here runs a command, so the tests can call it.
-import type { GitEvent, GraphRow } from '../types'
+import type { GitEvent } from '../types'
 
 const SEP = '\x1f'
 
@@ -18,7 +18,7 @@ export const REF_FORMAT = (base: string) =>
   ['%(refname:lstrip=2)', '%(objectname:short)', `%(ahead-behind:${base})`, '%(upstream:short)', '%(upstream:track,nobracket)'].join('%1f')
 export const REFLOG_FORMAT = '%h%x1f%gD%x1f%gs'
 export const REFLOG_DATE = 'format-local:%s|%H:%M|%b %d'
-export const GRAPH_FORMAT = '%x1f%h%x1f%D%x1f%s'
+export const GRAPH_FORMAT = '%H%x1f%h%x1f%P%x1f%D%x1f%s'
 
 const lines = (text: string) => text.split('\n').filter(line => line !== '')
 
@@ -55,23 +55,6 @@ export function parseStatus(text: string): { changes: number; conflicts: number 
   return { changes: rows.length, conflicts: rows.filter(row => /^(U.|.U|AA|DD) /.test(row)).length }
 }
 
-const RAIL: Record<string, string> = { '*': '●', '|': '│', '/': '╱', '\\': '╲', _: '─', '-': '─' }
-
-export function parseGraph(text: string): GraphRow[] {
-  return lines(text).map(line => {
-    const [rail = '', sha = '', refs = '', subject = ''] = line.split(SEP)
-    return {
-      rail: rail.trimEnd().replace(/[*|/\\_-]/g, mark => RAIL[mark] ?? mark),
-      sha,
-      refs: refs
-        .split(', ')
-        .map(ref => ref.replace('HEAD -> ', ''))
-        .filter(ref => ref !== '' && ref !== 'HEAD' && !ref.endsWith('/HEAD')),
-      subject,
-    }
-  })
-}
-
 type Entry = { ref: string; sha: string; from: string; at: number; time: string; day: string; what: string }
 
 const short = (ref: string) => ref.replace(/^refs\/(heads|remotes)\//, '')
@@ -94,7 +77,7 @@ export function describe(entry: Entry): string | null {
   const name = short(ref)
   if (verb === 'branch' && rest.startsWith('Created from ')) {
     const source = short(rest.slice('Created from '.length))
-    return `created ${name} from ${source === 'HEAD' ? sha : source}`
+    return `created ${name} from ${source === 'HEAD' ? sha : source.replace(/^([0-9a-f]{7})[0-9a-f]{33}$/, '$1')}`
   }
   if (verb === 'commit (amend)') return `amended ${sha} on ${name}: ${rest}`
   if (verb.startsWith('commit')) return `committed ${sha} on ${name}: ${rest}`
@@ -149,6 +132,10 @@ export const newest = (events: GitEvent[], limit: number) =>
     .map(({ event }) => event)
     .filter((event, index, all) => all.findIndex(one => one.at === event.at && one.text === event.text) === index)
     .slice(0, limit)
+
+/** Branches the log says were renamed: gone by name, but not deleted. */
+export const renamedFrom = (events: GitEvent[]) =>
+  new Set(events.flatMap(event => /^renamed (\S+) to /.exec(event.text)?.[1] ?? []))
 
 const unquote = (text: string) => text.replace(/^(['"])(.*)\1$/, '$2')
 

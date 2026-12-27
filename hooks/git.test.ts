@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { folderOf, parseEvents, parseGraph, parseRefs, parseStatus, parseWorktrees } from './git'
+import { folderOf, parseEvents, parseRefs, parseStatus, parseWorktrees, renamedFrom } from './git'
 
 const log = (ref: string, sha: string, at: number, what: string) =>
   `${sha}\x1f${ref}@{${at}|16:${at}|Dec 26}\x1f${what}`
@@ -37,7 +37,7 @@ test('interleaved logs keep where each ref moved from', async () => {
   expect(parseEvents(text, 1)[0]?.text).toBe('fast-forwarded main to x: aaa → ccc')
 })
 
-test('worktrees, refs, status and graph parse', async () => {
+test('worktrees, refs, and status parse', async () => {
   const trees = parseWorktrees(
     'worktree /r\nHEAD 1234567890\nbranch refs/heads/main\n\nworktree /w x\nHEAD 2234567890\nbranch refs/heads/a/b\n\nworktree /d\nHEAD 3234567890\ndetached\n\nworktree /p\nHEAD 4\nbranch refs/heads/p\nprunable gone\n',
   )
@@ -46,9 +46,6 @@ test('worktrees, refs, status and graph parse', async () => {
   expect([ref?.ahead, ref?.behind, ref?.toPush, ref?.toPull, ref?.hasUpstream]).toEqual([2, 5, 1, 3, true])
   expect(lost?.hasUpstream).toBe(false)
   expect(parseStatus('UU a\n M b\n?? c\n')).toEqual({ changes: 3, conflicts: 1 })
-  const rows = parseGraph('* \x1fabc\x1fHEAD -> main, origin/main, origin/HEAD\x1fHi\n|\\  \n')
-  expect(rows[0]?.refs).toEqual(['main', 'origin/main'])
-  expect(rows[1]?.rail).toBe('│╲')
 })
 
 test('the folder of a shell command is found', async () => {
@@ -56,4 +53,14 @@ test('the folder of a shell command is found', async () => {
   expect(folderOf('git -C "/a b" log', '/', '/h')).toBe('/a b')
   expect(folderOf('cd /a; cd b', '/', '/h')).toBe('/a/b')
   expect(folderOf('cd $X; ls', '/', '/h')).toBe(null)
+})
+
+test('a rename is not a deletion, and commit ids are short', async () => {
+  const text = [
+    log('refs/heads/new', 'aaa', 20, 'Branch: renamed refs/heads/old to refs/heads/new'),
+    log('refs/heads/new', 'aaa', 10, 'branch: Created from 58cfafe5a21e823e1674038813d780a290d1b4aa'),
+  ].join('\n')
+  const events = parseEvents(text, 9)
+  expect(events.map(event => event.text)).toEqual(['renamed old to new', 'created new from 58cfafe'])
+  expect([...renamedFrom(events)]).toEqual(['old'])
 })

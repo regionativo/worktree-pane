@@ -4,13 +4,17 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Branch, GitEvent, Snapshot } from '../types'
 import {
   GRAPH_FORMAT, REFLOG_DATE, REFLOG_FORMAT, REF_FORMAT,
-  folderOf, newest, parseEvents, parseGraph, parseRefs, parseStatus, parseWorktrees,
+  folderOf, newest, parseEvents, parseRefs, parseStatus, parseWorktrees, renamedFrom,
 } from './git'
+import { layout, mainline, parseCommits } from './graph'
 
 const PANE = 'worktrees'
 const TITLE = 'Worktrees'
 const MAX_BRANCHES = 12
 const MAX_EVENTS = 30
+// The base's lane is green, as its name is; the others take turns.
+const LANES = ['warning', 'suggestion', 'claude'] as const
+const laneColor = (lane: number) => (lane === 0 ? 'success' : (LANES[(lane - 1) % LANES.length] ?? 'suggestion'))
 
 const snapshot = atom({ plugin: 'worktree-pane', key: 'snapshot' } as const, null, { shape: 'snapshot-1' })
 const gone = atom({ plugin: 'worktree-pane', key: 'gone' } as const, [], { shape: 'gone-1' })
@@ -102,11 +106,15 @@ async function look($: Engine): Promise<Snapshot | null> {
   const remoteRefs = remotes.split('\n').filter(ref => ref !== '')
   const heads = kept.map(ref => `refs/heads/${ref.name}`)
   const [log, reflog, clock] = await Promise.all([
-    heads.length === 0 ? null : git($, top, ['log', '--graph', '-n', '40', '--decorate-refs=refs/heads', '--decorate-refs=refs/remotes/origin', '--decorate-refs=refs/tags', `--format=${GRAPH_FORMAT}`, ...heads, ...remoteRefs, '--']),
+    heads.length === 0 ? null : git($, top, ['log', '--topo-order', '-n', '40', '--decorate-refs=refs/heads', '--decorate-refs=refs/remotes/origin', '--decorate-refs=refs/tags', `--format=${GRAPH_FORMAT}`, ...heads, ...remoteRefs, '--']),
     heads.length === 0 ? null : git($, top, ['log', '-g', `--date=${REFLOG_DATE}`, `--format=${REFLOG_FORMAT}`, ...heads, ...remoteRefs, 'HEAD', '--']),
     $.process.run(['date', '+%s|%H:%M|%b %d']).then(ran => ran.stdout.trim(), () => ''),
   ])
   const [at = '0', time = '', day = ''] = clock.split('|')
+  const tips = ((await git($, top, ['for-each-ref', '--format=%(refname) %(objectname)', `refs/heads/${base}`, `refs/remotes/origin/${base}`])) ?? '').split('\n')
+  const tip = (ref: string) => tips.find(line => line.startsWith(`${ref} `))?.split(' ')[1] ?? ''
+  const commits = parseCommits(log ?? '')
+  const events = parseEvents(reflog ?? '', MAX_EVENTS)
 
   // Git deletes a branch's log with the branch, so removals are seen by comparing.
   const before = await read($, snapshot)
@@ -114,9 +122,10 @@ async function look($: Engine): Promise<Snapshot | null> {
     const paths = new Set(worktrees.map(tree => tree.path))
     const said: string[] = []
     const kept: GitEvent[] = []
+    const renamed = renamedFrom(events)
     for (const old of before.branches) {
       if (old.path !== '' && !paths.has(old.path)) said.push(`removed worktree ${old.path.split('/').pop()}`)
-      if (!old.name.startsWith('(') && !names.includes(old.name)) {
+      if (!old.name.startsWith('(') && !names.includes(old.name) && !renamed.has(old.name)) {
         said.push(`deleted branch ${old.name} (last seen at ${old.sha})`)
         kept.push(...before.events.filter(event => event.text.split(/[ :]/).includes(old.name)))
       }
@@ -131,8 +140,8 @@ async function look($: Engine): Promise<Snapshot | null> {
   return {
     root, name: root.split('/').pop() ?? root, base, branches,
     hidden: Math.max(0, refs.length - kept.length),
-    graph: parseGraph(log ?? ''),
-    events: parseEvents(reflog ?? '', MAX_EVENTS),
+    graph: layout(commits, mainline(commits, tip(`refs/heads/${base}`), tip(`refs/remotes/origin/${base}`))),
+    events,
     readAt: day === '' ? '' : `${day} ${time}`,
   }
 }
@@ -252,7 +261,6 @@ export const register: Register = on => {
     const wide = e.props.bodyColumns
     const trees = view.branches.filter(branch => branch.path !== '')
     const loose = view.branches.filter(branch => branch.path === '')
-    const base = view.branches.find(branch => branch.name === view.base)
     const events = newest([...removed, ...view.events], 8)
     const today = view.readAt.slice(0, 6)
     const used = 11 + trees.length * 2 + (loose.length > 0 ? loose.length + 2 : 0) + events.length
@@ -268,7 +276,8 @@ export const register: Register = on => {
       if (branch.isMerged) return <Text color="success">{`already in ${view.base}`}</Text>
       if (branch.name.startsWith('(')) return <Text dimColor>detached</Text>
       if (branch.ahead + branch.behind === 0) return <Text dimColor>{`same as ${view.base}`}</Text>
-      return <Text color="warning">{`↑${branch.ahead} ↓${branch.behind}`}</Text>
+      const pushed = !branch.hasUpstream ? ' · not pushed' : branch.toPush > 0 ? ` · ${branch.toPush} to push` : ''
+      return <Text><Text color="warning">{`↑${branch.ahead} ↓${branch.behind}`}</Text><Text dimColor>{pushed}</Text></Text>
     }
     const work = (branch: Branch) =>
       branch.conflicts > 0 ? <Text color="error">{`${branch.conflicts} in conflict`}</Text>
@@ -281,9 +290,11 @@ export const register: Register = on => {
         <Box marginTop={1}><Text dimColor>GRAPH</Text></Box>
         {graph.map(row => (
           <Text wrap="truncate">
-            <Text color="suggestion">{row.rail.slice(0, rail).padEnd(rail)}</Text>
+            {Array.from({ length: Math.ceil((rail + 1) / 2) }, (_, lane) => (
+              <Text color={laneColor(lane)}>{row.rail.padEnd(rail).slice(Math.max(0, lane * 2 - 1), Math.min(rail, lane * 2 + 1))}</Text>
+            ))}
             {row.sha !== '' && <Text dimColor>{row.sha} </Text>}
-            {row.refs.length > 0 && <Text bold color={row.refs.includes(base?.name ?? '') ? 'success' : 'warning'}>{row.refs.join(' ')} </Text>}
+            {row.refs.length > 0 && <Text bold color={laneColor(Math.max(0, row.rail.indexOf('●')) / 2)}>{row.refs.join(' ')} </Text>}
             {row.subject}
           </Text>
         ))}
